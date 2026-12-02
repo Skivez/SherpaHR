@@ -8,7 +8,12 @@
   </label>
 </header>
 <div class="shell">
-  <nav class="sidebar" aria-label="Проекты">
+  <nav class="sidebar" aria-label="Навигация по проектам">
+    @if (ownedActiveProjects().length) {
+      <button class="project-link attention-link" [class.selected]="attentionView()" [attr.aria-current]="attentionView() ? 'page' : null" (click)="selectAttention()">
+        <span class="project-icon" aria-hidden="true">◷</span><span>Требуют внимания</span>
+      </button>
+    }
     <div class="nav-heading">Ваши проекты <span>{{projects().length}}</span></div>
     @for (p of projects(); track p.id) {
       <button class="project-link" [class.selected]="project()?.id === p.id" [attr.aria-current]="project()?.id === p.id ? 'page' : null" (click)="selectProject(p)">
@@ -19,11 +24,62 @@
   </nav>
   <main>
     @if (error()) { <div role="alert" class="alert error">{{error()}}</div> }
-    @if (notice()) { <div role="status" class="alert success">{{notice()}}</div> }
-    @if (project(); as p) {
+    @if (attentionView()) {
+      <div class="page-heading attention-heading">
+        <div>
+          <h1>Требуют внимания</h1>
+          <p>Незавершённые задачи из активных проектов, которыми вы руководите.</p>
+        </div>
+        <button type="button" (click)="refreshAttention()" [disabled]="loading()">Обновить</button>
+      </div>
+      @if (attention(); as overview) {
+        <section class="task-section attention-section" aria-label="Задачи, требующие внимания" [attr.aria-busy]="loading()">
+          <div class="toolbar attention-toolbar">
+            <h2>Задач в списке: {{attentionTasks().length}} из {{overview.tasks.length}}</h2>
+            <label class="attention-filter">Причина
+              <select [ngModel]="attentionFilter()" (ngModelChange)="attentionFilter.set($event)">
+                <option value="">Все причины</option>
+                @for (reason of reasons; track reason) { <option [value]="reason">{{reasonLabels[reason]}}</option> }
+              </select>
+            </label>
+          </div>
+          @for (task of attentionTasks(); track task.id) {
+            <article class="attention-task">
+              <div class="attention-task-heading">
+                <span class="attention-project">{{task.project_name}}</span>
+                <button class="task-title" (click)="openTask(task, $event)"><span class="task-number">#{{task.id}}</span>{{task.title}}</button>
+              </div>
+              <div class="attention-reasons">
+                @for (reason of task.reasons; track reason) {
+                  <span class="badge" [class]="reason">{{reasonLabels[reason]}}</span>
+                }
+              </div>
+              <dl class="attention-meta">
+                <div><dt>Статус</dt><dd>{{statusLabel(task.status)}}</dd></div>
+                <div><dt>Исполнитель</dt><dd>{{userName(task.assignee_id)}}</dd></div>
+                <div><dt>Срок (UTC)</dt><dd>{{task.due_at ? (task.due_at | date:'dd.MM.yyyy HH:mm':'UTC') : 'Без срока'}}</dd></div>
+              </dl>
+              @if (task.latest_comment; as comment) {
+                <div class="attention-context">
+                  <span>Последний комментарий · {{comment.author}}</span>
+                  <p>{{comment.body}}</p>
+                </div>
+              } @else if (task.description) {
+                <div class="attention-context"><span>Описание задачи</span><p>{{task.description}}</p></div>
+              }
+            </article>
+          } @empty {
+            <div class="empty">{{overview.tasks.length ? 'Задач с этой причиной нет.' : 'Сейчас нет задач, требующих внимания.'}}</div>
+          }
+        </section>
+        <p class="footnote">Обновлено {{overview.as_of | date:'dd.MM.yyyy HH:mm':'UTC'}} UTC</p>
+      } @else if (loading()) {
+        <div class="empty" role="status">Загружаем обзор…</div>
+      }
+    } @else if (project(); as p) {
       <div class="breadcrumb">Проекты <span>/</span> {{p.archived ? 'Архив' : 'Рабочее пространство'}}</div>
       <div class="page-heading"><div><h1>{{p.name}}</h1><p>{{p.description}}</p></div>
-        @if (!p.archived) { <button class="primary" (click)="createTask()" [disabled]="loading() || saving()">＋ Новая задача</button> }
+        @if (!p.archived) { <button class="primary" (click)="createTask($event)" [disabled]="loading() || saving()">＋ Новая задача</button> }
       </div>
       <div class="project-meta"><span>Руководитель: {{userName(p.owner_id)}}</span><span>{{p.members.length}} участника</span>@if (p.archived) { <span class="badge">Только чтение</span> }</div>
       <section class="task-section" aria-label="Задачи проекта">
@@ -35,7 +91,7 @@
         @else {
           <div class="table-scroll"><table><thead><tr><th>Задача</th><th>Статус</th><th>Исполнитель</th><th>Срок</th></tr></thead><tbody>
             @for (task of filteredTasks(); track task.id) {
-              <tr><td><button class="task-title" (click)="openTask(task)"><span class="task-number">#{{task.id}}</span>{{task.title}}</button></td><td><span class="badge" [class]="'badge ' + task.status">{{statusLabel(task.status)}}</span></td><td>{{userName(task.assignee_id)}}</td><td>{{task.due_at ? (task.due_at | date:'dd.MM.yyyy HH:mm':'UTC') : 'Без срока'}}</td></tr>
+              <tr><td><button class="task-title" (click)="openTask(task, $event)"><span class="task-number">#{{task.id}}</span>{{task.title}}</button></td><td><span class="badge" [class]="'badge ' + task.status">{{statusLabel(task.status)}}</span></td><td>{{userName(task.assignee_id)}}</td><td>{{task.due_at ? (task.due_at | date:'dd.MM.yyyy HH:mm':'UTC') : 'Без срока'}}</td></tr>
             } @empty { <tr><td colspan="4" class="empty">Задач по этим условиям нет.</td></tr> }
           </tbody></table></div>
         }
@@ -46,23 +102,28 @@
     @else { <div class="empty">У вас пока нет проектов.</div> }
   </main>
   @if (detail() || creating()) {
-    <aside class="detail" aria-label="Карточка задачи">
-      <div class="drawer-heading"><span>{{creating() ? 'Новая задача' : 'Задача #' + detail()?.id}}</span><button aria-label="Закрыть карточку" (click)="closeDetail()">✕</button></div>
+    <aside #drawer class="detail" aria-label="Карточка задачи" tabindex="-1" (keydown.escape)="closeDetail(true)">
+      <div class="drawer-heading">
+        <div><span>{{creating() ? 'Новая задача' : 'Задача #' + detail()?.id}}</span><small>{{detailProject()?.name}}</small></div>
+        <button aria-label="Закрыть карточку" (click)="closeDetail(true)">✕</button>
+      </div>
+      @if (detailError()) { <div role="alert" class="alert error">{{detailError()}}</div> }
+      @if (detailNotice()) { <div role="status" class="alert success">{{detailNotice()}}</div> }
       <form (ngSubmit)="saveTask()">
-        <fieldset [disabled]="project()?.archived || saving()">
+        <fieldset [disabled]="detailProject()?.archived || saving()">
           <label>Название<input name="title" [(ngModel)]="draft.title" required maxlength="200"></label>
           <label>Описание<textarea name="description" [(ngModel)]="draft.description" rows="4" maxlength="5000"></textarea></label>
           <div class="form-row"><label>Статус<select name="status" aria-label="Статус" [(ngModel)]="draft.status">@for (s of statuses; track s.value) { <option [value]="s.value">{{s.label}}</option> }</select></label>
-          <label>Исполнитель<select name="assignee" aria-label="Исполнитель" [(ngModel)]="draft.assignee_id"><option [ngValue]="null">Не назначен</option>@for (u of project()?.members; track u.id) { <option [ngValue]="u.id">{{u.name}}</option> }</select></label></div>
+          <label>Исполнитель<select name="assignee" aria-label="Исполнитель" [(ngModel)]="draft.assignee_id"><option [ngValue]="null">Не назначен</option>@for (u of detailProject()?.members; track u.id) { <option [ngValue]="u.id">{{u.name}}</option> }</select></label></div>
           <label>Срок (UTC)<input type="datetime-local" name="due" [(ngModel)]="draft.due_at"></label>
-          @if (!project()?.archived) { <button type="submit" class="primary" [disabled]="!draft.title.trim()">{{saving() ? 'Сохраняем…' : 'Сохранить задачу'}}</button> }
+          @if (!detailProject()?.archived) { <button type="submit" class="primary" [disabled]="!draft.title.trim()">{{saving() ? 'Сохраняем…' : 'Сохранить задачу'}}</button> }
         </fieldset>
       </form>
       @if (detail(); as task) {
         <section class="comments"><h2>Обсуждение <span>{{task.comments.length}}</span></h2>
           @for (c of task.comments; track c.id) { <article><strong>{{c.author}}</strong><time>{{c.created_at | date:'dd.MM.yyyy HH:mm':'UTC'}}</time><p>{{c.body}}</p></article> }
           @empty { <p class="muted">Комментариев пока нет.</p> }
-          @if (!project()?.archived) { <form (ngSubmit)="addComment()"><label>Комментарий<textarea name="comment" [(ngModel)]="comment" rows="3" required maxlength="2000" [disabled]="saving()"></textarea></label><button type="submit" [disabled]="!comment.trim() || saving()">Добавить комментарий</button></form> }
+          @if (!detailProject()?.archived) { <form (ngSubmit)="addComment()"><label>Комментарий<textarea name="comment" [(ngModel)]="comment" rows="3" required maxlength="2000" [disabled]="saving()"></textarea></label><button type="submit" [disabled]="!comment.trim() || saving()">Добавить комментарий</button></form> }
         </section>
       }
     </aside>

@@ -139,6 +139,14 @@ input:focus,select:focus,textarea:focus {
   border-color:#d2e8da;
   color:#245b3e;
 }
+.attention-link {
+  margin-bottom:16px;
+  align-items:center;
+  font-weight:600;
+}
+.attention-link .project-icon {
+  line-height:1;
+}
 .sidebar-note {
   font-size:12px;
   line-height:1.7;
@@ -294,6 +302,97 @@ tr:last-child td {
   background:#eaf5ed;
   color:#386e47;
 }
+.badge.overdue {
+  background:#fdeceb;
+  color:#963a34;
+}
+.badge.unassigned_discussion {
+  background:#eaf2fc;
+  color:#305f8e;
+}
+.attention-heading {
+  margin-bottom:24px;
+}
+.attention-heading h1 {
+  font-size:clamp(1.7rem, 3vw, 2.25rem);
+}
+.attention-toolbar {
+  flex-wrap:wrap;
+  background:#fbfcfd;
+}
+.attention-filter {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  color:#596671;
+}
+.attention-filter select {
+  min-width:0;
+}
+.attention-task {
+  padding:20px;
+  border-bottom:1px solid #e4e9ee;
+}
+.attention-task:last-child {
+  border-bottom:0;
+}
+.attention-task-heading {
+  display:grid;
+  gap:6px;
+}
+.attention-project {
+  color:#52645b;
+  font-size:.95rem;
+}
+.attention-task .task-title {
+  width:fit-content;
+  font-weight:650;
+  font-size:1.16rem;
+  overflow-wrap:anywhere;
+}
+.attention-reasons {
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+  margin-top:12px;
+}
+.attention-reasons .badge {
+  font-size:.93rem;
+  font-weight:600;
+}
+.attention-meta {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px 26px;
+  margin:16px 0 0;
+}
+.attention-meta dt {
+  color:#596671;
+  font-size:.9rem;
+}
+.attention-meta dd {
+  margin:4px 0 0;
+}
+.attention-context {
+  padding:10px 12px;
+  margin-top:16px;
+  background:#f6f8fa;
+  border-left:3px solid #d2e8da;
+  overflow-wrap:anywhere;
+}
+.attention-context span {
+  color:#52645b;
+  font-size:.9rem;
+}
+.attention-context p {
+  display:-webkit-box;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:2;
+  overflow:hidden;
+  margin:4px 0 0;
+  line-height:1.5;
+  white-space:pre-wrap;
+}
 .footnote {
   color:#919ba3;
   font-size:11px;
@@ -340,6 +439,12 @@ tr:last-child td {
 }
 .drawer-heading button {
   border:0;
+}
+.drawer-heading small {
+  display:block;
+  margin-top:5px;
+  color:#596671;
+  font-weight:400;
 }
 .detail label {
   display:flex;
@@ -445,6 +550,12 @@ fieldset {
   }
   .project-link {
     min-width:170px;
+  }
+  .attention-link {
+    margin-bottom:0;
+  }
+  .attention-filter {
+    flex-wrap:wrap;
   }
   .detail {
     width:100%;

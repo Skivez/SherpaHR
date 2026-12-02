@@ -58,10 +58,14 @@ final class Application
             $this->respond($projects);
             return;
         }
+        if ($method === 'GET' && $path === '/api/attention') {
+            $this->respond($this->attention());
+            return;
+        }
         if (preg_match('#^/api/projects/(\d+)/tasks$#', $path, $match)) {
             $project = $this->project((int) $match[1]);
             if ($method === 'GET') {
-                $this->respond($this->all('SELECT t.* FROM tasks t JOIN users u ON u.id=t.assignee_id WHERE t.project_id=? ORDER BY t.id', [$project['id']]));
+                $this->respond($this->all('SELECT * FROM tasks WHERE project_id=? ORDER BY id', [$project['id']]));
                 return;
             }
             if ($method === 'POST') {
@@ -102,10 +106,55 @@ final class Application
             $task = $this->task((int) $match[1]);
             $this->writable($this->project($task['project_id']));
             $data = $this->input();
-            $this->text($data['body'] ?? null, 'Комментарий', 5000, true);
-            throw new ApiError('Добавление комментариев пока не реализовано', 501);
+            $body = $this->text($data['body'] ?? null, 'Комментарий', 5000, true);
+            $stmt = $this->db->prepare('INSERT INTO comments (task_id,user_id,body,created_at) VALUES (?,?,?,?)');
+            $stmt->execute([$task['id'], $this->userId, $body, gmdate('Y-m-d\TH:i:s\Z')]);
+            $this->respond($this->one('SELECT c.*, u.name AS author FROM comments c JOIN users u ON u.id=c.user_id WHERE c.id=?', [(int) $this->db->lastInsertId()]), 201);
+            return;
         }
         throw new ApiError('Маршрут не найден', 404);
+    }
+
+    private function attention(): array
+    {
+        $now = gmdate('Y-m-d\TH:i:s\Z');
+        $rows = $this->all(<<<'SQL'
+            WITH candidates AS (
+                SELECT t.id, t.project_id, t.title, t.status, t.assignee_id, t.due_at,
+                    t.description, p.name AS project_name,
+                    t.status = 'blocked' AS blocked,
+                    t.due_at IS NOT NULL AND t.due_at < :now AS overdue,
+                    t.assignee_id IS NULL AND c.id IS NOT NULL AS unassigned_discussion,
+                    c.body AS comment_body, u.name AS comment_author
+                FROM projects p
+                JOIN project_members m ON m.project_id = p.id AND m.user_id = p.owner_id
+                JOIN tasks t ON t.project_id = p.id
+                LEFT JOIN comments c ON c.id = (
+                    SELECT id FROM comments WHERE task_id = t.id ORDER BY id DESC LIMIT 1
+                )
+                LEFT JOIN users u ON u.id = c.user_id
+                WHERE p.owner_id = :user_id AND p.archived = 0 AND t.status <> 'done'
+            )
+            SELECT * FROM candidates
+            WHERE blocked OR overdue OR unassigned_discussion
+            ORDER BY blocked DESC, overdue DESC, due_at IS NULL, due_at, id
+            SQL, ['now' => $now, 'user_id' => $this->userId]);
+
+        foreach ($rows as &$row) {
+            $row['reasons'] = [];
+            foreach (['blocked', 'overdue', 'unassigned_discussion'] as $reason) {
+                if ($row[$reason]) {
+                    $row['reasons'][] = $reason;
+                }
+                unset($row[$reason]);
+            }
+            $row['latest_comment'] = $row['comment_body'] === null ? null : [
+                'body' => $row['comment_body'],
+                'author' => $row['comment_author'],
+            ];
+            unset($row['comment_body'], $row['comment_author']);
+        }
+        return ['as_of' => $now, 'tasks' => $rows];
     }
 
     private function validateTask(array $data, int $projectId, bool $partial): array
