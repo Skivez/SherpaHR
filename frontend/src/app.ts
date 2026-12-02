@@ -202,9 +202,11 @@ export class AppComponent {
     this.detailError.set('');
     this.detailNotice.set('');
     try {
+      const { due_at: dueInput, ...fields } = this.draft;
+      const dueChanged = !existing || dueInput !== (existing.due_at?.slice(0, 16) ?? '');
       const data = {
-        ...this.draft,
-        due_at: this.draft.due_at ? `${this.draft.due_at}:00Z` : null,
+        ...fields,
+        ...(dueChanged ? { due_at: dueInput ? `${dueInput}:00Z` : null } : {}),
         ...(existing ? { version: existing.version } : {}),
       };
       const task = await this.api.request<Task>(existing ? `/tasks/${existing.id}` : `/projects/${project.id}/tasks`, existing ? 'PATCH' : 'POST', data);
