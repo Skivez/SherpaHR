@@ -113,6 +113,36 @@ try {
     check(count($response['data']) === 6, 'initialization does not duplicate or reset data');
     check(request('GET', '/api/tasks/9999')[0] === 404, 'missing task returns 404');
     check(request('GET', '/api/unknown')[0] === 404, 'unknown route returns 404');
+
+    [$status, $response] = request('GET', '/api/attention');
+    $byId = array_column($response['data']['tasks'], null, 'id');
+    check($status === 200 && isset($byId[1], $byId[2], $byId[5], $byId[7]), 'Anna sees attention tasks across projects and assignees');
+    check(!isset($byId[3]) && !isset($byId[9]) && !isset($byId[10]) && !isset($byId[11]) && !isset($byId[$task['id']]), 'overview excludes completed work, archives and foreign projects');
+    check($byId[7]['reasons'] === ['unassigned_discussion'] && $byId[7]['assignee_id'] === null
+        && str_contains($byId[7]['latest_comment']['body'], 'владельца справочника'), 'unassigned work surfaces human discussion');
+    check(in_array(7, array_column(request('GET', '/api/projects/2/tasks')[1]['data'], 'id'), true), 'project lists retain unassigned tasks');
+    check(request('GET', '/api/attention', null, 2)[1]['data']['tasks'] === [], 'membership alone does not populate the management overview');
+    check(array_column(request('GET', '/api/attention', null, 3)[1]['data']['tasks'], 'id') === [11], 'Vera sees only her own active project in the overview');
+
+    [$status, $response] = request('POST', '/api/projects/3/tasks', [
+        'title' => 'Не назначена', 'due_at' => '9999-12-31T00:00:00Z',
+    ]);
+    $id = $response['data']['id'];
+    check($status === 201 && !in_array($id, array_column(request('GET', '/api/attention')[1]['data']['tasks'], 'id'), true), 'future unassigned task without discussion is omitted');
+    [$status, $response] = request('POST', "/api/tasks/$id/comments", ['body' => "  Строка 1\nСтрока 2  "], 3);
+    check($status === 201 && $response['data']['task_id'] === $id && $response['data']['user_id'] === 3
+        && $response['data']['body'] === "Строка 1\nСтрока 2", 'comment returns normalized body, task and acting user');
+    $byId = array_column(request('GET', '/api/attention')[1]['data']['tasks'], null, 'id');
+    check(($byId[$id]['reasons'] ?? null) === ['unassigned_discussion']
+        && $byId[$id]['latest_comment']['author'] === 'Вера · аналитик', 'comment puts unassigned task in overview with context');
+    [$status] = request('PATCH', "/api/tasks/$id", [
+        'version' => 1, 'status' => 'blocked', 'assignee_id' => 1, 'due_at' => '2000-01-01T00:00:00Z',
+    ]);
+    $overview = request('GET', '/api/attention')[1]['data'];
+    check($status === 200 && $overview['tasks'][0]['id'] === $id
+        && $overview['tasks'][0]['reasons'] === ['blocked', 'overdue'], 'overlapping reasons appear once and are prioritized');
+    check(request('PATCH', "/api/tasks/$id", ['version' => 2, 'status' => 'done'])[0] === 200
+        && !in_array($id, array_column(request('GET', '/api/attention')[1]['data']['tasks'], 'id'), true), 'resolved task leaves the overview');
     echo "PASS: $count API checks\n";
 } catch (Throwable $error) {
     fwrite(STDERR, $error->getMessage() . PHP_EOL . file_get_contents($directory . '/server.log'));
